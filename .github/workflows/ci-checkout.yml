@@ -4,70 +4,60 @@ on:
   workflow_call:
     outputs:
       revision:
-        description: Test merge commit with the event's base and head as parents
+        description: The resolved test merge commit SHA
         value: ${{ jobs.resolve.outputs.revision }}
+      checkout_ref:
+        description: Commit to check out (the merge, or its base when a bundle is used)
+        value: ${{ jobs.resolve.outputs.checkout_ref }}
+      test_merge:
+        description: Resolved test merge (sha base head)
+        value: ${{ jobs.resolve.outputs.test_merge }}
+      bundle:
+        description: Bundle artifact name when a local merge was built
+        value: ${{ jobs.resolve.outputs.bundle }}
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   resolve:
-    name: Verify test merge parents
+    name: Resolve the PR test merge
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
-      revision: ${{ steps.verify.outputs.revision }}
+      revision: ${{ steps.resolve.outputs.sha }}
+      checkout_ref: ${{ steps.resolve.outputs.checkout_ref }}
+      test_merge: ${{ steps.resolve.outputs.test_merge }}
+      bundle: ${{ steps.resolve.outputs.bundle_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Start with the immutable merge for this event, even if the PR ref moved.
-          ref: ${{ github.sha }}
+          # Load the resolver from the revision that defines this workflow; a PR
+          # branch that predates it does not have the script. A full clone lets
+          # the resolver fetch the merge ref and build a local merge when stale.
+          ref: ${{ job.workflow_sha }}
+          fetch-depth: 0
           persist-credentials: false
 
-      - name: Resolve the test merge for this PR event
-        id: verify
-        shell: bash
+      - name: Test the test merge resolution
+        run: node --test .github/scripts/pr-test-merge.test.mjs
+
+      - name: Resolve the PR's test merge
+        id: resolve
         env:
-          ACTION: ${{ github.event.action }}
-          BASE_REF: ${{ github.event.pull_request.base.ref }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          EVENT_SHA: ${{ github.sha }}
-          MERGE_REF: refs/pull/${{ github.event.number }}/merge
-        run: |
-          echo "PR action: $ACTION, target: $BASE_REF"
-          echo "Expected parents: ${BASE_SHA:?} ${HEAD_SHA:?}"
-          echo "Workflow event SHA: ${EVENT_SHA:?}"
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/pr-test-merge.sh
 
-          candidate=HEAD
-          for attempt in {1..6}; do
-            sha=$(git rev-parse "$candidate")
-            # Read parents from the commit header, including for a shallow fetch.
-            parents=$(git cat-file -p "$sha" | sed -n '1,/^$/s/^parent //p')
-            printf 'Candidate %s with parents:\n%s\n' "$sha" "$parents"
-            if [[ "$parents" == "$BASE_SHA"$'\n'"$HEAD_SHA" ]]; then
-              if [[ "$sha" != "$EVENT_SHA" ]]; then
-                # GitHub loads workflow definitions from the event commit.
-                if ! git cat-file -e "$EVENT_SHA^{commit}" 2>/dev/null; then
-                  git fetch --no-tags --depth=1 origin "$EVENT_SHA"
-                fi
-                if ! git diff --quiet --no-ext-diff "$EVENT_SHA" "$sha" -- \
-                  .github/workflows/{required-ci,ci-checkout,ci,aislop,ci-build-test,ci-action-smoke}.yml; then
-                  echo "::error::CI workflow definitions differ from the verified test merge"
-                  exit 1
-                fi
-              fi
-              echo "revision=$sha" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-
-            if [[ "$attempt" != 6 ]]; then
-              sleep 5
-              # The pull ref can still point to the previous base just after retargeting.
-              if git fetch --no-tags --depth=1 origin "$MERGE_REF"; then
-                candidate=FETCH_HEAD
-              fi
-            fi
-          done
-
-          echo "::error::No test merge matched the PR event base and head"
-          exit 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ steps.resolve.outputs.bundle_name != '' }}
+        with:
+          name: ${{ steps.resolve.outputs.bundle_name }}
+          path: ${{ runner.temp }}/pr-test-merge.bundle
+          if-no-files-found: error
+          # After expiry, re-run all jobs so this job builds the bundle again.
+          retention-days: 1

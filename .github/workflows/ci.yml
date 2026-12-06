@@ -8,9 +8,18 @@ on:
     types: [opened, synchronize, reopened, edited]
   workflow_call:
     inputs:
-      verified-revision:
+      checkout_ref:
         description: Verified PR merge commit to check out
         type: string
+        default: ""
+      test_merge:
+        description: Expected "sha base head" for the verified test merge
+        type: string
+        default: ""
+      bundle:
+        description: Bundle artifact name when a local test merge was built
+        type: string
+        default: ""
     outputs:
       passed:
         description: Whether every CI job succeeded
@@ -28,7 +37,7 @@ permissions:
 jobs:
   checkout:
     name: Resolve retargeted PR checkout
-    if: github.event_name == 'pull_request' && github.event.action == 'edited' && inputs.verified-revision == ''
+    if: github.event_name == 'pull_request' && github.event.action == 'edited' && inputs.checkout_ref == ''
     uses: ./.github/workflows/ci-checkout.yml
 
   test-ubuntu-22:
@@ -36,11 +45,13 @@ jobs:
     needs: checkout
     if: &valid-checkout >-
       ${{ !cancelled() &&
-          (github.event.action != 'edited' || inputs.verified-revision != '' ||
-           (needs.checkout.result == 'success' && needs.checkout.outputs.revision != '')) }}
+          (github.event.action != 'edited' || inputs.checkout_ref != '' ||
+           (needs.checkout.result == 'success' && needs.checkout.outputs.test_merge != '')) }}
     uses: ./.github/workflows/ci-build-test.yml
     with:
-      verified-revision: ${{ inputs.verified-revision || needs.checkout.outputs.revision }}
+      ref: ${{ github.event_name == 'pull_request' && (inputs.checkout_ref || needs.checkout.outputs.checkout_ref) || github.sha }}
+      test_merge: ${{ inputs.test_merge || needs.checkout.outputs.test_merge }}
+      bundle: ${{ inputs.bundle || needs.checkout.outputs.bundle }}
       os: ubuntu-latest
       node-version: 22
 
@@ -50,7 +61,9 @@ jobs:
     if: *valid-checkout
     uses: ./.github/workflows/ci-build-test.yml
     with:
-      verified-revision: ${{ inputs.verified-revision || needs.checkout.outputs.revision }}
+      ref: ${{ github.event_name == 'pull_request' && (inputs.checkout_ref || needs.checkout.outputs.checkout_ref) || github.sha }}
+      test_merge: ${{ inputs.test_merge || needs.checkout.outputs.test_merge }}
+      bundle: ${{ inputs.bundle || needs.checkout.outputs.bundle }}
       os: ubuntu-latest
       node-version: 24
 
@@ -60,7 +73,9 @@ jobs:
     if: *valid-checkout
     uses: ./.github/workflows/ci-build-test.yml
     with:
-      verified-revision: ${{ inputs.verified-revision || needs.checkout.outputs.revision }}
+      ref: ${{ github.event_name == 'pull_request' && (inputs.checkout_ref || needs.checkout.outputs.checkout_ref) || github.sha }}
+      test_merge: ${{ inputs.test_merge || needs.checkout.outputs.test_merge }}
+      bundle: ${{ inputs.bundle || needs.checkout.outputs.bundle }}
       os: windows-latest
       node-version: 22
 
@@ -70,7 +85,9 @@ jobs:
     if: *valid-checkout
     uses: ./.github/workflows/ci-build-test.yml
     with:
-      verified-revision: ${{ inputs.verified-revision || needs.checkout.outputs.revision }}
+      ref: ${{ github.event_name == 'pull_request' && (inputs.checkout_ref || needs.checkout.outputs.checkout_ref) || github.sha }}
+      test_merge: ${{ inputs.test_merge || needs.checkout.outputs.test_merge }}
+      bundle: ${{ inputs.bundle || needs.checkout.outputs.bundle }}
       os: windows-latest
       node-version: 24
 
@@ -108,11 +125,11 @@ jobs:
     if: ${{ !cancelled() && needs.check.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/checkout-test-merge
         with:
-          # Only pull_request runs may select a verified test merge.
-          ref: ${{ github.event_name == 'pull_request' && (inputs.verified-revision || needs.checkout.outputs.revision) || github.sha }}
-          persist-credentials: false
+          ref: ${{ github.event_name == 'pull_request' && (inputs.checkout_ref || needs.checkout.outputs.checkout_ref) || github.sha }}
+          test_merge: ${{ inputs.test_merge || needs.checkout.outputs.test_merge }}
+          bundle: ${{ inputs.bundle || needs.checkout.outputs.bundle }}
 
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.0.0
 
@@ -136,11 +153,11 @@ jobs:
     if: ${{ !cancelled() && needs.check.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/checkout-test-merge
         with:
-          # Only pull_request runs may select a verified test merge.
-          ref: ${{ github.event_name == 'pull_request' && (inputs.verified-revision || needs.checkout.outputs.revision) || github.sha }}
-          persist-credentials: false
+          ref: ${{ github.event_name == 'pull_request' && (inputs.checkout_ref || needs.checkout.outputs.checkout_ref) || github.sha }}
+          test_merge: ${{ inputs.test_merge || needs.checkout.outputs.test_merge }}
+          bundle: ${{ inputs.bundle || needs.checkout.outputs.bundle }}
 
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.0.0
 

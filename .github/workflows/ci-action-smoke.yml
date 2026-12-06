@@ -6,9 +6,18 @@ on:
         description: Whether the runner reached its final step
         value: ${{ jobs.run.outputs.passed }}
     inputs:
-      verified-revision:
-        description: Verified PR merge commit to check out
+      ref:
+        description: Commit to check out
+        required: true
         type: string
+      test_merge:
+        description: Expected "sha base head" when this is a pull request
+        type: string
+        default: ""
+      bundle:
+        description: Bundle artifact name when a local test merge was built
+        type: string
+        default: ""
       case:
         required: true
         type: string
@@ -23,11 +32,11 @@ jobs:
     outputs:
       passed: ${{ steps.complete.outputs.passed }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/checkout-test-merge
         with:
-          # Only pull_request runs may select a verified test merge.
-          ref: ${{ github.event_name == 'pull_request' && inputs.verified-revision || github.sha }}
-          persist-credentials: false
+          ref: ${{ inputs.ref }}
+          test_merge: ${{ inputs.test_merge }}
+          bundle: ${{ inputs.bundle }}
 
       - name: Create clean fixture
         shell: bash

@@ -26,6 +26,8 @@ on:
 
 permissions:
   contents: read
+  # The resolver reads the PR (base ref, head SHA) to build the test merge.
+  pull-requests: read
 
 jobs:
   checkout:

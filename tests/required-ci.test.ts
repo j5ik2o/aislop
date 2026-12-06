@@ -39,7 +39,7 @@ describe("Required CI (main)", () => {
 		const checkoutWorkflow = YAML.parse(readFileSync(checkoutUrl, "utf-8")) as {
 			jobs: { resolve: { steps: Array<{ with?: { ref?: string } }> } };
 		};
-		expect(checkoutWorkflow.jobs.resolve.steps[0]?.with?.ref).toBe("${{ job.workflow_sha }}");
+		expect(checkoutWorkflow.jobs.resolve.steps[0]?.with?.ref).toBe("${{ github.workflow_sha }}");
 	});
 
 	it("passes when both workflows completed every required job", () => {

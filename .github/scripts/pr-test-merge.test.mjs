@@ -193,7 +193,7 @@ test("product jobs reject a checkout that is not the resolved test merge", (t) =
 });
 
 test("ci-checkout loads the resolver from the workflow revision and exposes its outputs", () => {
-  assert.match(ciCheckout, /ref: \$\{\{ job\.workflow_sha \}\}/);
+  assert.match(ciCheckout, /ref: \$\{\{ github\.workflow_sha \}\}/);
   for (const output of ["revision", "checkout_ref", "test_merge", "bundle"]) {
     assert.match(ciCheckout, new RegExp(`value: \\$\\{\\{ jobs\\.resolve\\.outputs\\.${output} \\}\\}`));
   }

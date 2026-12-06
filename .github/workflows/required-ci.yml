@@ -8,6 +8,8 @@ on:
 
 permissions:
   contents: read
+  # The resolver reads the PR (base ref, head SHA) to build the test merge.
+  pull-requests: read
 
 cache-mode: read
 
@@ -22,7 +24,9 @@ jobs:
     if: needs.checkout.outputs.revision != ''
     uses: ./.github/workflows/ci.yml
     with:
-      verified-revision: ${{ needs.checkout.outputs.revision }}
+      checkout_ref: ${{ needs.checkout.outputs.checkout_ref }}
+      test_merge: ${{ needs.checkout.outputs.test_merge }}
+      bundle: ${{ needs.checkout.outputs.bundle }}
 
   aislop:
     name: aislop
@@ -30,7 +34,9 @@ jobs:
     if: needs.checkout.outputs.revision != ''
     uses: ./.github/workflows/aislop.yml
     with:
-      verified-revision: ${{ needs.checkout.outputs.revision }}
+      checkout_ref: ${{ needs.checkout.outputs.checkout_ref }}
+      test_merge: ${{ needs.checkout.outputs.test_merge }}
+      bundle: ${{ needs.checkout.outputs.bundle }}
 
   required:
     name: Required CI (main)

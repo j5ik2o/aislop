@@ -34,7 +34,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref }}
+          # Only pull_request runs may select an untrusted ref; push and
+          # workflow_dispatch fall back to the trusted github.sha so an
+          # attacker-controlled input cannot poison the pnpm cache.
+          ref: ${{ github.event_name == 'pull_request' && inputs.ref || github.sha }}
           # A locally built test merge needs the base history to apply the bundle.
           fetch-depth: ${{ inputs.bundle != '' && '0' || '1' }}
           persist-credentials: false

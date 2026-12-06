@@ -210,5 +210,11 @@ test("every product job inlines the checkout and verifies the test merge", () =>
   assert.match(ciWorkflow, /name: Verify the checked out test merge/);
   assert.match(ciWorkflow, /needs\.checkout\.outputs\.checkout_ref/);
   assert.match(ciBuildTest, /name: Verify the checked out test merge/);
-  assert.match(ciBuildTest, /ref: \$\{\{ inputs\.ref \}\}/);
+  // The checkout gates an untrusted input ref to pull_request and falls back
+  // to github.sha on push/workflow_dispatch so an attacker cannot poison the
+  // pnpm cache through a workflow_dispatch input.
+  assert.match(
+    ciBuildTest,
+    /ref: \$\{\{ github\.event_name == 'pull_request' && inputs\.ref \|\| github\.sha \}\}/,
+  );
 });

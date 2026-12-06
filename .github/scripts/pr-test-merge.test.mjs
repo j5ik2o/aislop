@@ -9,7 +9,7 @@ import { test } from "node:test";
 
 const root = new URL("../..", import.meta.url).pathname;
 const script = join(root, ".github/scripts/pr-test-merge.sh");
-const action = readFileSync(join(root, ".github/actions/checkout-test-merge/action.yml"), "utf8");
+const ciBuildTest = readFileSync(join(root, ".github/workflows/ci-build-test.yml"), "utf8");
 const ciCheckout = readFileSync(join(root, ".github/workflows/ci-checkout.yml"), "utf8");
 const requiredCi = readFileSync(join(root, ".github/workflows/required-ci.yml"), "utf8");
 const ciWorkflow = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
@@ -102,15 +102,15 @@ function fixture(t) {
   return { origin, base, oldBase, head, oldHead, conflict, merge, push, resolve, productJob };
 }
 
-// Extracts the verify script from the composite action's verify step.
+// Extracts the verify script from the shared test merge verify step.
 function verifyStep() {
-  const step = action.split("name: Verify the checked out test merge\n")[1];
+  const step = ciBuildTest.split("name: Verify the checked out test merge\n")[1];
   const body = step.split("run: |\n")[1].split("\n");
   const lines = [];
   for (const line of body) {
     if (line.trim() === "") continue;
-    if (!line.startsWith("        ")) break;
-    lines.push(line.slice(8));
+    if (!line.startsWith("          ")) break;
+    lines.push(line.slice(10));
   }
   return lines.join("\n");
 }
@@ -204,9 +204,11 @@ test("Required CI aggregates checkout, CI and aislop and always runs", () => {
   assert.match(requiredCi, /if: \$\{\{ always\(\) \}\}/);
 });
 
-test("every product job checks out through the shared test merge action", () => {
-  const usesAction = /uses: \.\/\.github\/actions\/checkout-test-merge/;
-  assert.match(ciWorkflow, usesAction);
-  // The composite action verifies the parents when a test merge is supplied.
-  assert.match(action, /name: Verify the checked out test merge/);
+test("every product job inlines the checkout and verifies the test merge", () => {
+  // A local composite action cannot check itself out before the repo exists,
+  // so each product job inlines the checkout, download and verify steps.
+  assert.match(ciWorkflow, /name: Verify the checked out test merge/);
+  assert.match(ciWorkflow, /needs\.checkout\.outputs\.checkout_ref/);
+  assert.match(ciBuildTest, /name: Verify the checked out test merge/);
+  assert.match(ciBuildTest, /ref: \$\{\{ inputs\.ref \}\}/);
 });

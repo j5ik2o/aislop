@@ -32,11 +32,37 @@ jobs:
     outputs:
       passed: ${{ steps.complete.outputs.passed }}
     steps:
-      - uses: ./.github/actions/checkout-test-merge
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
-          test_merge: ${{ inputs.test_merge }}
-          bundle: ${{ inputs.bundle }}
+          # A locally built test merge needs the base history to apply the bundle.
+          fetch-depth: ${{ inputs.bundle != '' && '0' || '1' }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        if: ${{ inputs.bundle != '' }}
+        with:
+          name: ${{ inputs.bundle }}
+          path: ${{ runner.temp }}/pr-test-merge
+
+      - name: Verify the checked out test merge
+        if: ${{ inputs.test_merge != '' }}
+        shell: bash
+        env:
+          TEST_MERGE: ${{ inputs.test_merge }}
+          BUNDLE: ${{ inputs.bundle }}
+        run: |
+          if [[ -n "$BUNDLE" ]]; then
+            git fetch --quiet --no-tags "$RUNNER_TEMP/pr-test-merge/pr-test-merge.bundle" refs/pr-ci/merge
+            git checkout --quiet --detach FETCH_HEAD
+          fi
+          # A shallow checkout hides parents from %P; the commit object keeps them.
+          actual="$(git rev-parse HEAD)$(git cat-file commit HEAD | awk '!NF { exit } $1 == "parent" { printf " %s", $2 }')"
+          printf 'Checked out test merge (SHA, base, head): %s\n' "$actual"
+          if [[ -z "$TEST_MERGE" || "$actual" != "$TEST_MERGE" ]]; then
+            printf '::error::Expected test merge %s\n' "${TEST_MERGE:-missing}"
+            exit 1
+          fi
 
       - name: Create clean fixture
         shell: bash
